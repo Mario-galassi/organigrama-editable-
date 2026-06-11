@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organigrama editable — DA Valores</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c232c; --border:#2a323d;
+    --text:#e6edf3; --muted:#8b97a7; --accent:#3b82f6; --accent2:#2563eb;
+    --node:#1b5e8c; --node-line:#3a7fb0; --chip:#222c38; --chip-h:#2c3a4a;
+    --warn:#d4914b; --inact:#5a6573; --good:#3fa372;
+    --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  .top{position:sticky;top:0;z-index:30;background:linear-gradient(180deg,#0d1117,#0d1117ee);
+    border-bottom:1px solid var(--border);padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .top h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
+  .top h1 span{color:var(--muted);font-weight:400;font-size:13px;margin-left:6px}
+  .grow{flex:1}
+  .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:3px}
+  .seg button{background:transparent;border:0;color:var(--muted);padding:6px 14px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:550}
+  .seg button.on{background:var(--accent);color:#fff}
+  .btn{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:550;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{background:var(--chip-h);border-color:#3a4757}
+  .btn.primary{background:var(--accent);border-color:var(--accent2);color:#fff}
+  .btn.primary:hover{background:var(--accent2)}
+  .layout{display:flex;height:calc(100vh - 58px)}
+  .side{width:280px;min-width:280px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column}
+  .side h2{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0;padding:14px 16px 8px}
+  .search{margin:0 14px 8px}
+  .search input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:13px}
+  .pool{flex:1;overflow:auto;padding:0 10px 16px}
+  .pool .hint{color:var(--muted);font-size:12px;padding:6px 6px 10px;line-height:1.45}
+  .canvas{flex:1;min-width:0;overflow:auto;cursor:grab;padding:30px 30px 80px;background:
+    radial-gradient(circle at 1px 1px, #1a212b 1px, transparent 0) 0 0/22px 22px}
+  .canvas.panning{cursor:grabbing}
+  .canvas .sector{cursor:auto}
+  .canvas .chip{cursor:grab}
+  .canvas .ttl[contenteditable]{cursor:text}
+  .canvas .fold,.canvas [data-edit]{cursor:pointer}
+  /* chips (personas) */
+  .chip{display:flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--border);
+    border-radius:9px;padding:7px 9px;margin:5px 0;cursor:grab;user-select:none;transition:background .12s,border-color .12s}
+  .chip:hover{background:var(--chip-h);border-color:#3a4757}
+  .chip.dragging{opacity:.4}
+  .dropmarker{height:3px;margin:3px 2px;border-radius:3px;background:var(--accent);box-shadow:0 0 6px rgba(59,130,246,.8)}
+  .chip .av{width:26px;height:26px;border-radius:50%;background:var(--node);display:grid;place-items:center;
+    font-size:11px;font-weight:700;color:#dceaf5;flex:none}
+  .chip .meta{min-width:0;flex:1}
+  .chip .nmrow{display:flex;align-items:center;gap:6px;min-width:0}
+  .chip .nm{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .chip .ro{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .leadtag{flex:none;font-size:8.5px;font-weight:700;letter-spacing:.6px;color:#cfe4fb;
+    background:rgba(59,130,246,.22);border:1px solid var(--accent);border-radius:4px;padding:1px 5px}
+  .chip.lead{border-color:var(--accent);background:linear-gradient(180deg,#1f3550,#16263a);box-shadow:0 0 0 1px var(--accent) inset}
+  .chip.lead .av{background:var(--accent);color:#fff;box-shadow:0 0 0 2px rgba(59,130,246,.35)}
+  .chip.lead .nm{color:#fff;font-weight:700}
+  .svctag{display:inline-block;margin-top:3px;font-size:9px;font-weight:700;letter-spacing:.3px;color:#e8c07a;
+    background:rgba(212,145,75,.16);border:1px solid var(--warn);border-radius:4px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .chip.shared{border-color:var(--warn)}
+  .chipacts{display:flex;gap:2px;flex:none}
+  .chip .edit{cursor:pointer;color:var(--muted);padding:0 3px;border-radius:4px;font-size:12px}
+  .chip .edit:hover{color:var(--text);background:rgba(255,255,255,.08)}
+  .chip .edit.del:hover{color:#ff6b6b;background:rgba(239,68,68,.15)}
+  .grip{cursor:grab;color:var(--muted);font-size:13px;line-height:1;padding:0 2px;flex:none;letter-spacing:-1px}
+  .grip:hover{color:var(--text)}
+  .sector .hd[draggable]{cursor:grab}
+  .sector .hd[draggable]:active{cursor:grabbing}
+  /* feedback al arrastrar un sector */
+  .dragging-sector .sector{transition:opacity .1s, box-shadow .1s}
+  .sec-valid{outline:1px dashed rgba(63,163,114,.5); outline-offset:2px}
+  .sec-invalid{opacity:.4}
+  .sector.sec-drop{box-shadow:0 0 0 3px var(--good) inset!important;border-color:var(--good)!important}
+  .sector.sec-drop .hd{background:rgba(63,163,114,.18)}
+  /* tree */
+  .tree{display:flex;gap:26px;align-items:flex-start;padding-top:6px}
+  .col{display:flex;flex-direction:column;gap:0}
+  ul.t,ul.t ul{list-style:none;margin:0;padding:0}
+  ul.t{display:flex;gap:22px;width:max-content}
+  ul.t ul{margin-top:14px}
+  .treewrap{display:inline-block;min-width:100%;transition:zoom .1s ease}
+  /* control de zoom */
+  .zoomctl{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:3px 6px}
+  .zoomctl .zbtn{padding:3px 9px;font-size:15px;line-height:1}
+  .zoomctl input[type=range]{width:90px;accent-color:var(--accent);cursor:pointer}
+  /* toggle plegar en cabecera de división */
+  .sector .hd .fold{flex:none;width:18px;height:18px;display:grid;place-items:center;border-radius:5px;
+    cursor:pointer;color:inherit;font-size:11px;opacity:.85;background:rgba(255,255,255,.08)}
+  .sector .hd .fold:hover{opacity:1;background:rgba(255,255,255,.18)}
+  .branch.collapsed > .kids{display:none}
+  .branch{display:flex;flex-direction:column;align-items:center;position:relative}
+  /* sector card */
+  .sector{background:var(--panel);border:1px solid var(--border);border-radius:12px;min-width:200px;max-width:240px;
+    box-shadow:var(--shadow);display:flex;flex-direction:column}
+  .sector.drop{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+  .sector .hd{padding:9px 11px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;border-radius:12px 12px 0 0}
+  .sector .hd .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .sector .hd .ttl{font-size:13px;font-weight:700;flex:1;outline:none;border-radius:4px;padding:1px 3px}
+  .sector .hd .ttl:focus{background:var(--bg);box-shadow:0 0 0 1px var(--accent)}
+  .sector .hd .ct{font-size:11px;color:var(--muted);background:var(--bg);border-radius:20px;padding:2px 8px;font-weight:600}
+  .sector .bd{padding:7px 9px;min-height:30px}
+  .sector .empty{color:var(--muted);font-size:11.5px;text-align:center;padding:10px 4px;border:1px dashed var(--border);border-radius:8px}
+  .div-node .sector{background:var(--node);border-color:var(--node-line)}
+  .div-node .sector .hd{border-color:#2f6f9e}
+  .div-node .sector .hd .ttl{color:#fff}
+  .div-node .sector .hd .ct{background:#14496e;color:#bcdcef}
+  .root-node .sector{background:linear-gradient(180deg,#1f6fb2,#1b5e8c);min-width:170px}
+  .root-node .sector .hd .ttl{color:#fff;font-size:14px}
+  /* connectors */
+  .branch::before{content:"";position:absolute;top:-14px;left:50%;width:2px;height:14px;background:var(--border)}
+  .branch.no-parent::before{display:none}
+  .kids{position:relative}
+  .kids::before{content:"";position:absolute;top:0;left:50%;width:2px;height:14px;background:var(--border)}
+  .row-conn{position:relative;height:14px}
+  /* footer bar */
+  .statusbar{position:fixed;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--border);
+    padding:8px 18px;font-size:12px;color:var(--muted);display:flex;gap:18px;align-items:center;z-index:20}
+  .statusbar b{color:var(--text)}
+  .pill{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:3px 10px}
+  /* modal */
+  .modal-bg{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:50}
+  .modal-bg.on{display:grid}
+  .modal{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;width:min(420px,92vw);box-shadow:var(--shadow)}
+  .modal h3{margin:0 0 12px;font-size:15px}
+  .modal label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  .modal select,.modal input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px}
+  .modal .checks{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+  .modal .chk{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--text);margin:0;cursor:pointer}
+  .modal .chk input{width:auto;padding:0}
+  .modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+  .addsec{margin:14px 6px 0}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-thumb{background:#2a323d;border-radius:8px;border:2px solid var(--panel)}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Organigrama editable <span>DA Valores · RRHH</span></h1>
+  <div class="seg" id="modeSeg">
+    <button data-mode="actual" class="on">Estructura actual</button>
+    <button data-mode="objetivo">Estructura objetivo</button>
+  </div>
+  <div class="grow"></div>
+  <div class="zoomctl" title="Zoom del árbol">
+    <button class="btn zbtn" id="zoomOut">−</button>
+    <input type="range" id="zoom" min="40" max="150" value="100" step="5">
+    <button class="btn zbtn" id="zoomIn">+</button>
+    <button class="btn" id="zoomFit">Ajustar</button>
+  </div>
+  <button class="btn" id="collapseAll">Plegar divisiones</button>
+  <button class="btn" id="addPersonBtn">+ Persona</button>
+  <button class="btn" id="addSecBtn">+ Sector</button>
+  <button class="btn" id="resetBtn">Restablecer</button>
+  <button class="btn" id="exportBtn" title="Guardar tu trabajo como archivo">Exportar</button>
+  <button class="btn" id="importBtn" title="Cargar un trabajo guardado">Importar</button>
+  <input type="file" id="importFile" accept="application/json" style="display:none">
+  <button class="btn primary" id="pngBtn">Descargar PNG</button>
+</div>
+
+<div class="layout">
+  <aside class="side">
+    <h2>Personas sin asignar</h2>
+    <div class="search"><input id="poolSearch" placeholder="Buscar nombre o puesto…"></div>
+    <div class="pool" id="pool">
+      <div class="hint">Arrastrá personas desde acá hacia un sector del árbol. Si arrastrás a alguien fuera de su sector, vuelve a esta lista.</div>
+    </div>
+  </aside>
+  <main class="canvas" id="canvas"></main>
+</div>
+
+<div class="statusbar">
+  <span class="pill">Modo: <b id="sbMode">Actual</b></span>
+  <span>Activos: <b id="sbTot">0</b></span>
+  <span>Asignados: <b id="sbAsg">0</b></span>
+  <span>Sin asignar: <b id="sbSin">0</b></span>
+  <span id="sbSaved" class="pill" style="color:var(--good)">●  Guardado</span>
+  <span class="grow" style="flex:1"></span>
+  <span style="color:var(--muted)">Doble clic en el título de un sector para renombrarlo · clic en ✎ de una persona para cambiar dependencia</span>
+</div>
+
+<!-- modal mover -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3 id="modalTitle">Mover persona</h3>
+    <div id="modalBody"></div>
+    <div class="acts">
+      <button class="btn" id="modalCancel">Cancelar</button>
+      <button class="btn primary" id="modalOk">Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+const EMP = [{"id": 1, "nombre": "CREMONA, PATRICIO MARTIN", "puesto": "TRADING SUPPORT ANALYST", "jer": "ANALYST", "funcion": "TRADING SUPPORT", "area": "BSM", "gerencia": "BSM", "manager": "BROGGINI, FRANCISCO JOSÉ", "target": "BSM_RISK_MO"}, {"id": 3, "nombre": "CORONEL VALLEJO, PETRONA", "puesto": "OFFICE HOUSEKEEPER", "jer": "ASSISTANT", "funcion": "SUPPORT", "area": "STAFF", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ADMIN_PROC"}, {"id": 4, "nombre": "LOPEZ, GONZALO GABRIEL", "puesto": "INSTITUTIONAL SALES", "jer": "SENIOR SALES REP.", "funcion": "SALES", "area": "MARKET SALES", "gerencia": "MARKET SALES", "manager": "RUBIO, MATIAS", "target": "CORP_INST_SALES"}, {"id": 6, "nombre": "GEOGHEGAN, TOMAS SANTIAGO", "puesto": "MANAGING PARTNER", "jer": "PARTNER", "funcion": "PARTNER", "area": "PARTNER", "gerencia": "PARTNER", "manager": "DA VALORES", "target": "PARTNERS"}, {"id": 7, "nombre": "GALASSI, MARIO OMAR", "puesto": "DIRECTOR", "jer": "SENIOR MANAGER", "funcion": "DIRECTOR", "area": "DIRECTOR", "gerencia": "DIRECTOR", "manager": "BERTELLA, ESTEBAN HORACIO", "target": "DIRECTORS"}, {"id": 8, "nombre": "PEREZ, SANTIAGO MANUEL", "puesto": "INSTITUTIONAL SALES", "jer": "SENIOR SALES REP.", "funcion": "SALES", "area": "MARKET SALES", "gerencia": "MARKET SALES", "manager": "RUBIO, MATIAS", "target": "CORP_INST_SALES"}, {"id": 10, "nombre": "BROGGINI, FRANCISCO JOSÉ", "puesto": "HEAD ALM", "jer": "MANAGER", "funcion": "BSM", "area": "BSM", "gerencia": "BSM", "manager": "GEOGHEGAN, TOMAS SANTIAGO", "target": "BSM_RISK_MO"}, {"id": 12, "nombre": "RUBIO, MATIAS", "puesto": "HEAD OF SALES", "jer": "MANAGER", "funcion": "SALES", "area": "MARKET SALES", "gerencia": "MARKET SALES", "manager": "GEOGHEGAN, TOMAS SANTIAGO", "target": "CORP_INST_SALES"}, {"id": 13, "nombre": "BERTELLA, ESTEBAN HORACIO", "puesto": "MANAGING PARTNER", "jer": "PARTNER", "funcion": "PARTNER", "area": "PARTNER", "gerencia": "PARTNER", "manager": "DA VALORES", "target": "PARTNERS"}, {"id": 17, "nombre": "OCHOA, JAVIER NESTOR", "puesto": "FINANCIAL CONTROL COORDINATOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "FINANCE", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "PERF_ANALYTICS"}, {"id": 18, "nombre": "TROTTA, MARIA AGUSTINA", "puesto": "TRADING SUPPORT ANALYST", "jer": "ANALYST", "funcion": "TRADING SUPPORT", "area": "TANGO AM", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "TANGO_AM"}, {"id": 21, "nombre": "AGNESINA, NESTOR DANIEL", "puesto": "MANAGING PARTNER", "jer": "PARTNER", "funcion": "PARTNER", "area": "PARTNER", "gerencia": "PARTNER", "manager": "DA VALORES", "target": "PARTNERS"}, {"id": 22, "nombre": "BIANCIOTTO, XIMENA INES", "puesto": "BACK OFFICE ANALYST", "jer": "SENIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 26, "nombre": "ACUÑA, MIRIAM SOLEDAD", "puesto": "OFFICE ASSISTANT", "jer": "ANALYST", "funcion": "SUPPORT", "area": "STAFF", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ADMIN_PROC"}, {"id": 30, "nombre": "VITA SANCHEZ, MATIAS", "puesto": "HEAD TRADER", "jer": "MANAGER", "funcion": "TRADING", "area": "TRADING", "gerencia": "TRADING", "manager": "GEOGHEGAN, TOMAS SANTIAGO", "target": "TRADING_RESEARCH"}, {"id": 35, "nombre": "CASTILLO, MIGUEL ANGEL", "puesto": "CORPORATE SALES", "jer": "SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 36, "nombre": "PIZARRO PINI, DOLORES", "puesto": "FINANCE & PERSONNEL ADMIN COORDINATOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "ACCOUNTING", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "ACCOUNTING"}, {"id": 38, "nombre": "PALAMIDESSI, LUCIO", "puesto": "TRADING SUPPORT ANALYST", "jer": "ANALYST", "funcion": "TRADING SUPPORT", "area": "BSM", "gerencia": "BSM", "manager": "BROGGINI, FRANCISCO JOSÉ", "target": "BSM_RISK_MO"}, {"id": 40, "nombre": "LEVITAN, GUILLERMO", "puesto": "CREDIT RISK & COMPLIANCE COORDINATOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "COMPLIANCE", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "COMPLIANCE_AML"}, {"id": 41, "nombre": "SANTOS, GONZALO", "puesto": "BACK OFFICE COORDINATOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "OPS_TECH"}, {"id": 46, "nombre": "DOFFO, AGUSTIN", "puesto": "FS SALES", "jer": "JUNIOR SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 48, "nombre": "HANACEK, DANTE", "puesto": "TRADER JR", "jer": "ANALYST", "funcion": "TRADING", "area": "TRADING", "gerencia": "TRADING", "manager": "VITA SANCHEZ, MATIAS", "target": "TRADING_RESEARCH"}, {"id": 49, "nombre": "GARCIA CONSIGLIERI, SANTIAGO", "puesto": "FS SALES", "jer": "JUNIOR SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 51, "nombre": "DINARDI, JUAN MARCELO", "puesto": "INSTITUTIONAL SALES", "jer": "SENIOR SALES REP.", "funcion": "SALES", "area": "MARKET SALES", "gerencia": "MARKET SALES", "manager": "RUBIO, MATIAS", "target": "CORP_INST_SALES"}, {"id": 52, "nombre": "ALI, LEILA MARA", "puesto": "CORPORATE SALES & WEALTH MANAGEMENT", "jer": "SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 54, "nombre": "PISANO, JUAN FRANCISCO", "puesto": "RESEARCH ANALYST", "jer": "ANALYST", "funcion": "TRADING", "area": "TRADING", "gerencia": "TRADING", "manager": "VITA SANCHEZ, MATIAS", "target": "TRADING_RESEARCH"}, {"id": 55, "nombre": "LOPEZ NÚÑEZ, THIAGO", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "TRADING SUPPORT", "area": "BSM", "gerencia": "OPERACIONES & IT", "manager": "BROGGINI, FRANCISCO JOSÉ", "target": "BSM_RISK_MO"}, {"id": 57, "nombre": "DE GAETANO, JUAN PABLO", "puesto": "TRADER", "jer": "TRADER", "funcion": "TRADING", "area": "TRADING", "gerencia": "TRADING", "manager": "VITA SANCHEZ, MATIAS", "target": "TRADING_RESEARCH"}, {"id": 59, "nombre": "LEDESMA, FELICITAS MARIA", "puesto": "AUXILIAR", "jer": "AUXILIAR", "funcion": "SUPPORT", "area": "STAFF", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ADMIN_PROC"}, {"id": 61, "nombre": "IURATO, MARTIN", "puesto": "IT COORDINATOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "IT", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "OPS_TECH"}, {"id": 63, "nombre": "BONATTI, DANIEL OMAR", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 64, "nombre": "MIGUEZ, NICOLAS", "puesto": "FS HEAD", "jer": "COORDINATOR", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "GALASSI, MARIO OMAR", "target": "RETAIL_WEALTH"}, {"id": 66, "nombre": "DE RUSCHI, JUAN MANUEL", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 68, "nombre": "CUTRONE, GUIDO IGNACIO", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 69, "nombre": "PROCACCI, NICOLAS FEDERICO", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 71, "nombre": "GABELLONI, MARTIN EMILIANO", "puesto": "GERENTE COMERCIAL", "jer": "COORDINATOR", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GALASSI, MARIO OMAR", "target": "RETAIL_WEALTH"}, {"id": 72, "nombre": "SCROCCO, FERNANDO GABRIEL", "puesto": "SR CORPORATE SALES", "jer": "SENIOR SALES REP.", "funcion": "SALES", "area": "MARKET SALES", "gerencia": "MARKET SALES", "manager": "RUBIO, MATIAS", "target": "CORP_INST_SALES"}, {"id": 74, "nombre": "RIAL, BRUNO", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 75, "nombre": "GALLO, LUCAS", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 76, "nombre": "VITALE, IAN", "puesto": "ACCOUNTIG ANALYST", "jer": "ACCOUNTIN JUNIOR ANALYST", "funcion": "SUPPORT", "area": "ACCOUNTING", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ACCOUNTING"}, {"id": 77, "nombre": "NUÑEZ FORT, ANA LAURA", "puesto": "ACCOUNTIG ANALYST", "jer": "ACCOUNTIN JUNIOR ANALYST", "funcion": "SUPPORT", "area": "ACCOUNTING", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ACCOUNTING"}, {"id": 78, "nombre": "BARBADO, EMILIO", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 79, "nombre": "SEUD, ISAAC MARTIN", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "GERENCIA COMERCIAL", "gerencia": "GERENCIA COMERCIAL", "manager": "GABELLONI MARTIN EMILIANO", "target": "RETAIL_WEALTH"}, {"id": 80, "nombre": "STELLA, FEDERICO", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 81, "nombre": "VOLLMER, CANDELA", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 83, "nombre": "TONCALA, FEDERICO", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "TRADING SUPPORT", "area": "TANGO AM", "gerencia": "OPERACIONES & IT", "manager": "TROTTA AGUSTINA", "target": "TANGO_AM"}, {"id": 84, "nombre": "GARCÍA SEBASTIAN", "puesto": "LEGAL  ADVISOR", "jer": "COORDINATOR", "funcion": "SUPPORT", "area": "LEGAL", "gerencia": "OPERACIONES & IT", "manager": "GALASSI, MARIO OMAR", "target": "LEGAL_AFFAIRS"}, {"id": 85, "nombre": "ABADIE, GONZALO", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 86, "nombre": "PASTOR, MANUEL", "puesto": "AUXILIAR", "jer": "AUXILIAR", "funcion": "SUPPORT", "area": "STAFF", "gerencia": "OPERACIONES & IT", "manager": "OCHOA, JAVIER NESTOR", "target": "ADMIN_PROC"}, {"id": 87, "nombre": "BENI MARIA JOSEFINA", "puesto": "BACK OFFICE ANALYST", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "BACK OFFICE", "gerencia": "OPERACIONES & IT", "manager": "SANTOS, GONZALO", "target": "OPS_TECH"}, {"id": 88, "nombre": "ARANGIO BAQUERO STEFANIA", "puesto": "RECEPCIONISTA", "jer": "JUNIOR ANALYST", "funcion": "SUPPORT", "area": "STAFF", "gerencia": "OPERACIONES & IT", "manager": "PIZARRO, DOLORES", "target": "ADMIN_PROC"}, {"id": 89, "nombre": "MION EVELYN", "puesto": "FINANCIAL ADVISOR", "jer": "SALES REP.", "funcion": "SALES", "area": "FINANCIAL SOLUTIONS", "gerencia": "FINANCIAL SOLUTIONS", "manager": "MIGUEZ, NICOLAS", "target": "RETAIL_WEALTH"}, {"id": 90, "nombre": "PENNACCHIONI GINO", "puesto": "RESEARCH ANALYST", "jer": "ANALYST", "funcion": "TRADING", "area": "TRADING", "gerencia": "TRADING", "manager": "VITA SANCHEZ, MATIAS", "target": "TRADING_RESEARCH"}];
+
+/* ---------- definición de las dos estructuras (sectores + jerarquía) ---------- */
+const COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#6366f1','#84cc16','#06b6d4','#a855f7','#eab308'];
+
+// Cada estructura: lista de nodos {id,label,parent,kind, field} donde field es el atributo
+// del empleado que define a quién pertenece (para auto-poblar la primera vez).
+const STRUCTURES = {
+  actual: {
+    label:'Estructura actual (según reporte / MANAGER)',
+    assign: e => e.area,           // se agrupa por AREA real
+    nodes: [
+      {id:'ROOT', label:'DA VALORES', parent:null, kind:'root'},
+      {id:'PARTNER', label:'Socios & Dirección', parent:'ROOT', kind:'div', areas:['PARTNER','DIRECTOR']},
+      {id:'MARKET SALES', label:'Market Sales', parent:'ROOT', kind:'sec', areas:['MARKET SALES']},
+      {id:'FINANCIAL SOLUTIONS', label:'Financial Solutions', parent:'ROOT', kind:'sec', areas:['FINANCIAL SOLUTIONS']},
+      {id:'GERENCIA COMERCIAL', label:'Gerencia Comercial', parent:'ROOT', kind:'sec', areas:['GERENCIA COMERCIAL']},
+      {id:'TRADING', label:'Trading', parent:'ROOT', kind:'sec', areas:['TRADING']},
+      {id:'BSM', label:'BSM', parent:'ROOT', kind:'sec', areas:['BSM']},
+      {id:'TANGO AM', label:'Tango AM', parent:'ROOT', kind:'sec', areas:['TANGO AM']},
+      {id:'BACK OFFICE', label:'Back Office', parent:'ROOT', kind:'sec', areas:['BACK OFFICE']},
+      {id:'ACCOUNTING', label:'Accounting', parent:'ROOT', kind:'sec', areas:['ACCOUNTING']},
+      {id:'FINANCE', label:'Finance', parent:'ROOT', kind:'sec', areas:['FINANCE']},
+      {id:'IT', label:'IT', parent:'ROOT', kind:'sec', areas:['IT']},
+      {id:'COMPLIANCE', label:'Compliance', parent:'ROOT', kind:'sec', areas:['COMPLIANCE']},
+      {id:'LEGAL', label:'Legal', parent:'ROOT', kind:'sec', areas:['LEGAL']},
+      {id:'STAFF', label:'Staff', parent:'ROOT', kind:'sec', areas:['STAFF']},
+    ]
+  },
+  objetivo: {
+    label:'Estructura objetivo (divisiones)',
+    assign: e => e.target,
+    nodes: [
+      {id:'ROOT', label:'Grupo D.A', parent:null, kind:'root'},
+      {id:'DAV', label:'D.A Valores', parent:'ROOT', kind:'div'},
+      {id:'TANGO_AM', label:'Tango Asset Management', parent:'ROOT', kind:'div', targets:['TANGO_AM']},
+      // divisiones
+      {id:'MARKETS', label:'Markets Division', parent:'DAV', kind:'div'},
+      {id:'COMMERCIAL', label:'Commercial Division (CBO)', parent:'DAV', kind:'div'},
+      {id:'OPERATIONS', label:'Operations Division (COO)', parent:'DAV', kind:'div'},
+      {id:'PARTNERS', label:'Socios', parent:'DAV', kind:'sec', targets:['PARTNERS','DIRECTORS']},
+      // Markets
+      {id:'TRADING_RESEARCH', label:'Trading & Research', parent:'MARKETS', kind:'sec', targets:['TRADING_RESEARCH']},
+      {id:'CORP_INST_SALES', label:'Corporate & Institutional Sales', parent:'MARKETS', kind:'sec', targets:['CORP_INST_SALES']},
+      {id:'BSM_RISK_MO', label:'BSM, Market Risk & Middle Office', parent:'MARKETS', kind:'sec', targets:['BSM_RISK_MO']},
+      // Commercial
+      {id:'RETAIL_WEALTH', label:'Retail & Wealth Management', parent:'COMMERCIAL', kind:'sec', targets:['RETAIL_WEALTH']},
+      {id:'CMB', label:'CMB', parent:'COMMERCIAL', kind:'sec', targets:['CMB']},
+      {id:'DCM', label:'Debt Capital Markets', parent:'COMMERCIAL', kind:'sec', targets:['DCM']},
+      // Operations
+      {id:'BUSINESS_CONTROL', label:'Business Control', parent:'OPERATIONS', kind:'div'},
+      {id:'OPS_TECH', label:'Operations & Technology', parent:'OPERATIONS', kind:'sec', targets:['OPS_TECH']},
+      {id:'LEGAL_COMPLIANCE', label:'Legal & Compliance', parent:'OPERATIONS', kind:'div'},
+      // Business Control -> 2 ramas
+      {id:'RISK_ANALYTICS', label:'Risk, Analytics & Control', parent:'BUSINESS_CONTROL', kind:'sec', targets:['CREDIT_RISK','PERF_ANALYTICS','OOS_CONTROLS','DATA_ANALYTICS']},
+      {id:'FINANCE_ADMIN', label:'Finance & Administration', parent:'BUSINESS_CONTROL', kind:'sec', targets:['TAX','ACCOUNTING','ADMIN_PROC','HR']},
+      // Legal & Compliance -> 2
+      {id:'COMPLIANCE_AML', label:'Compliance / AML', parent:'LEGAL_COMPLIANCE', kind:'sec', targets:['COMPLIANCE_AML']},
+      {id:'LEGAL_AFFAIRS', label:'Legal Affairs', parent:'LEGAL_COMPLIANCE', kind:'sec', targets:['LEGAL_AFFAIRS']},
+    ]
+  }
+};
+
+/* sub-target mapping for objetivo: agrupa los target del excel en sub-cajas */
+const SUBTARGET = { // target del empleado -> nodo donde cae por defecto
+  PARTNERS:'PARTNERS', DIRECTORS:'PARTNERS', TANGO_AM:'TANGO_AM',
+  TRADING_RESEARCH:'TRADING_RESEARCH', CORP_INST_SALES:'CORP_INST_SALES', BSM_RISK_MO:'BSM_RISK_MO',
+  RETAIL_WEALTH:'RETAIL_WEALTH', CMB:'CMB', DCM:'DCM',
+  OPS_TECH:'OPS_TECH',
+  PERF_ANALYTICS:'RISK_ANALYTICS', CREDIT_RISK:'RISK_ANALYTICS', OOS_CONTROLS:'RISK_ANALYTICS', DATA_ANALYTICS:'RISK_ANALYTICS',
+  ACCOUNTING:'FINANCE_ADMIN', TAX:'FINANCE_ADMIN', ADMIN_PROC:'FINANCE_ADMIN', HR:'FINANCE_ADMIN',
+  COMPLIANCE_AML:'COMPLIANCE_AML', LEGAL_AFFAIRS:'LEGAL_AFFAIRS'
+};
+
+/* ---------- estado ---------- */
+let mode = 'actual';
+let state = {}; // { empId -> sectorId | null }
+let sectorsMode = {actual:null, objetivo:null}; // copia editable de nodes por modo
+let labelsMode = {actual:{}, objetivo:{}};
+
+// Empresas del grupo a las que una persona puede prestar servicio.
+const EMPRESAS = ['DA Valores','Tango AM','Grupo D.A'];
+// empId -> array de empresas a las que presta servicio (servicio compartido).
+// Vacío = no compartida. Solo se usa/edita en modo objetivo.
+let sharedSvc = {};
+// líderes forzados manualmente (además de los detectados por puesto)
+const forcedLead = new Set();
+// próximo id para personas nuevas (los del Excel llegan hasta 90)
+let nextEmpId = Math.max(...EMP.map(e=>e.id)) + 1;
+
+function initials(name){
+  const parts = name.replace(/\s+/g,' ').split(',');
+  let s = parts[0]? parts[0].trim()[0]:'';
+  let g = parts[1]? parts[1].trim()[0]:'';
+  return (s+ (g||'')).toUpperCase();
+}
+function role(e){ return e.puesto || e.funcion || ''; }
+function isLead(e){
+  if(forcedLead.has(e.id)) return true;
+  const j=(e.jer||'').toUpperCase(), p=(e.puesto||'').toUpperCase();
+  return /MANAGER|PARTNER|DIRECTOR|HEAD|COORDINATOR|GERENTE/.test(j+' '+p);
+}
+
+function buildStateForMode(m){
+  const st = {};
+  const nodes = STRUCTURES[m].nodes;
+  const valid = new Set(nodes.map(n=>n.id));
+  EMP.forEach(e=>{
+    let sec = null;
+    if(m==='actual'){
+      // a qué nodo (por areas)
+      const hit = nodes.find(n=>n.areas && n.areas.includes(e.area));
+      sec = hit? hit.id : null;
+    } else {
+      sec = SUBTARGET[e.target] || null;
+      if(sec && !valid.has(sec)) sec=null;
+    }
+    st[e.id]=sec;
+  });
+  return st;
+}
+
+// Orden inicial: dentro de cada persona, los líderes primero, luego por legajo.
+// Se guarda como lista plana de ids; peopleIn() respeta este orden.
+function buildOrderForMode(m){
+  const arr = EMP.slice().sort((a,b)=>{
+    const la=isLead(a)?0:1, lb=isLead(b)?0:1;
+    if(la!==lb) return la-lb;          // líderes arriba
+    return a.id-b.id;                   // luego por legajo
+  });
+  return arr.map(e=>e.id);
+}
+
+function cloneNodes(m){ return STRUCTURES[m].nodes.map(n=>({...n})); }
+
+function loadMode(m){
+  mode=m;
+  if(!sectorsMode[m]) sectorsMode[m]=cloneNodes(m);
+  if(!state[m]) state[m]=buildStateForMode(m);
+  if(!order[m]) order[m]=buildOrderForMode(m);
+  render();
+  requestAnimationFrame(()=>{ if(typeof fitZoom==='function') fitZoom(); });
+}
+
+/* ---------- render ---------- */
+const canvas=document.getElementById('canvas');
+const pool=document.getElementById('pool');
+
+const order = {actual:null, objetivo:null};
+function nodesNow(){ return sectorsMode[mode]; }
+function stNow(){ return state[mode]; }
+function ordNow(){ return order[mode]; }
+function ordIdx(id){ const i=ordNow().indexOf(id); return i<0?1e9:i; }
+
+function childrenOf(pid){ return nodesNow().filter(n=>n.parent===pid); }
+// empleados visibles en el modo actual (en objetivo se ocultan los eliminados;
+// las personas agregadas a mano (id>90) solo existen en objetivo)
+function visibleEMP(){
+  if(mode==='objetivo') return EMP.filter(e=>!deletedObj.has(e.id));
+  return EMP.filter(e=>e.id<=90);
+}
+function peopleIn(secId){
+  return visibleEMP().filter(e=>stNow()[e.id]===secId)
+            .sort((a,b)=>ordIdx(a.id)-ordIdx(b.id));
+}
+
+function chipHTML(e){
+  const lead=isLead(e)?' lead':'';
+  const badge=isLead(e)?'<span class="leadtag">LÍDER</span>':'';
+  const svc=(sharedSvc[e.id]||[]);
+  const sharedCls = svc.length? ' shared':'';
+  const svcTag = svc.length? `<span class="svctag" title="Presta servicio a: ${esc(svc.join(', '))}">↔ ${esc(svc.join(' · '))}</span>` : '';
+  // en objetivo se puede editar/eliminar la persona; en actual solo cambiar dependencia
+  const acts = mode==='objetivo'
+    ? `<span class="edit" data-edit="${e.id}" title="Editar / dependencia / servicio">✎</span>
+       <span class="edit del" data-del="${e.id}" title="Eliminar persona">✕</span>`
+    : `<span class="edit" data-edit="${e.id}" title="Cambiar dependencia">✎</span>`;
+  return `<div class="chip${lead}${sharedCls}" draggable="true" data-emp="${e.id}">
+    <div class="av">${initials(e.nombre)}</div>
+    <div class="meta">
+      <div class="nmrow"><span class="nm">${esc(e.nombre)}</span>${badge}</div>
+      <div class="ro">${esc(role(e))}</div>
+      ${svcTag}
+    </div>
+    <span class="chipacts">${acts}</span>
+  </div>`;
+}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function renderSectorCard(n, colorIdx, hasKids, isCollapsed){
+  const ppl=peopleIn(n.id);
+  const kindCls = n.kind==='root'?'root-node':(n.kind==='div'?'div-node':'sec-node');
+  const dot = n.kind==='sec'? `<span class="dot" style="background:${COLORS[colorIdx%COLORS.length]}"></span>`:'';
+  const fold = hasKids? `<span class="fold" data-fold="${n.id}" title="${isCollapsed?'Desplegar':'Plegar'}">${isCollapsed?'▸':'▾'}</span>` : '';
+  // toda la cabecera es arrastrable para reasignar de qué depende (root no se mueve)
+  const grip = n.kind!=='root'? `<span class="grip" title="Arrastrá esta caja sobre otra para colgarla de ahí">⠿</span>`:'';
+  const hdDrag = n.kind!=='root'? `draggable="true" data-grip="${n.id}"` : '';
+  const body = n.kind==='root'? '' :
+    `<div class="bd" data-drop="${n.id}">
+       ${ppl.map(chipHTML).join('') || '<div class="empty">Soltá personas acá</div>'}
+     </div>`;
+  return `<div class="${kindCls}">
+    <div class="sector" data-sec="${n.id}" data-sectarget="${n.id}">
+      <div class="hd" ${hdDrag}>${grip}${dot}
+        <span class="ttl" data-label="${n.id}" title="Doble clic para renombrar">${esc(n.label)}</span>
+        ${n.kind!=='root'?`<span class="ct">${ppl.length}</span>`:''}
+        ${fold}
+      </div>
+      ${body}
+    </div>
+  </div>`;
+}
+
+let colorCounter=0;
+const collapsed = {actual:new Set(), objetivo:new Set()};
+function renderBranch(nodeId, hasParent){
+  const n=nodesNow().find(x=>x.id===nodeId);
+  if(!n) return '';
+  const kids=childrenOf(nodeId);
+  const ci = n.kind==='sec'? colorCounter++ : 0;
+  const isColl = collapsed[mode].has(nodeId);
+  let html=`<li><div class="branch${hasParent?'':' no-parent'}${isColl?' collapsed':''}">`;
+  html+=renderSectorCard(n, ci, kids.length>0, isColl);
+  if(kids.length){
+    html+=`<div class="kids"><ul class="t">`;
+    kids.forEach(k=> html+=renderBranch(k.id, true));
+    html+=`</ul></div>`;
+  }
+  html+=`</div></li>`;
+  return html;
+}
+
+function render(){
+  colorCounter=0;
+  canvas.innerHTML=`<div class="treewrap"><ul class="t">${renderBranch('ROOT', false)}</ul></div>`;
+  // pool
+  const vis=visibleEMP();
+  const unassigned=vis.filter(e=>!stNow()[e.id]);
+  const q=(document.getElementById('poolSearch').value||'').toLowerCase();
+  const filtered=unassigned.filter(e=> (e.nombre+' '+role(e)).toLowerCase().includes(q));
+  pool.innerHTML=`<div class="hint">Arrastrá personas desde acá hacia un sector del árbol. Si arrastrás a alguien fuera de su sector, vuelve a esta lista.</div>`
+    + (filtered.map(chipHTML).join('') || '<div class="hint" style="color:var(--good)">✓ Todos asignados</div>');
+  // status
+  document.getElementById('sbMode').textContent = mode==='actual'?'Actual':'Objetivo';
+  document.getElementById('sbTot').textContent = vis.length;
+  document.getElementById('sbAsg').textContent = vis.length-unassigned.length;
+  document.getElementById('sbSin').textContent = unassigned.length;
+  wireDnD();
+}
+
+/* ---------- drag & drop (mover entre sectores + reordenar dentro) ---------- */
+let dragId=null;
+let dragSec=null;       // id del sector que se está arrastrando (reasignar padre)
+let bannedSec=null;     // destinos inválidos durante el drag de sector
+const deletedObj=new Set(); // personas eliminadas en modo objetivo
+let marker=null;
+function ensureMarker(){
+  if(!marker){ marker=document.createElement('div'); marker.className='dropmarker'; }
+  return marker;
+}
+function showMarker(bd, beforeId){
+  const m=ensureMarker();
+  if(beforeId==null){ bd.appendChild(m); }
+  else {
+    const ref=bd.querySelector('.chip[data-emp="'+beforeId+'"]');
+    if(ref) bd.insertBefore(m, ref); else bd.appendChild(m);
+  }
+}
+function clearMarker(){ if(marker && marker.parentNode) marker.parentNode.removeChild(marker); }
+
+// reposiciona dragId en la lista de orden, justo antes de beforeId (o al final si null)
+function reorder(dragId, beforeId){
+  const o=ordNow();
+  const from=o.indexOf(dragId);
+  if(from>=0) o.splice(from,1);
+  let to = beforeId==null ? o.length : o.indexOf(beforeId);
+  if(to<0) to=o.length;
+  o.splice(to,0,dragId);
+}
+
+// dado el contenedor .bd y la posición Y del cursor, devuelve el id del chip
+// ante el cual habría que insertar (o null = al final)
+function chipBeforeAt(bd, y){
+  const chips=[...bd.querySelectorAll('.chip')].filter(c=>+c.dataset.emp!==dragId);
+  for(const c of chips){
+    const r=c.getBoundingClientRect();
+    if(y < r.top + r.height/2) return +c.dataset.emp;
+  }
+  return null;
+}
+
+// ids de todos los descendientes de un nodo (para impedir mover un padre dentro de su hijo)
+function descendants(id){
+  const out=new Set();
+  (function walk(p){ childrenOf(p).forEach(c=>{ out.add(c.id); walk(c.id); }); })(id);
+  return out;
+}
+
+function wireDnD(){
+  document.querySelectorAll('.chip').forEach(ch=>{
+    ch.addEventListener('dragstart',e=>{
+      dragId=+ch.dataset.emp; dragSec=null; ch.classList.add('dragging');
+      e.dataTransfer.effectAllowed='move';
+    });
+    ch.addEventListener('dragend',()=>{
+      dragId=null;
+      document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));
+      clearMarker();
+    });
+  });
+  document.querySelectorAll('[data-drop]').forEach(zone=>{
+    zone.addEventListener('dragover',e=>{
+      if(dragId==null) return;                 // ignorar si arrastro un sector
+      e.preventDefault();
+      zone.closest('.sector').classList.add('drop');
+      const beforeId=chipBeforeAt(zone, e.clientY);
+      showMarker(zone, beforeId);
+    });
+    zone.addEventListener('dragleave',e=>{
+      // solo limpiar si salimos de verdad de la zona
+      if(!zone.contains(e.relatedTarget)){ zone.closest('.sector').classList.remove('drop'); }
+    });
+    zone.addEventListener('drop',e=>{
+      if(dragId==null) return;
+      e.preventDefault();
+      zone.closest('.sector').classList.remove('drop');
+      const beforeId=chipBeforeAt(zone, e.clientY);
+      stNow()[dragId]=zone.dataset.drop;   // (re)asignar sector
+      reorder(dragId, beforeId);           // posicionar dentro
+      clearMarker();
+      render();
+    });
+  });
+  // soltar en el pool = desasignar
+  pool.addEventListener('dragover',e=>e.preventDefault());
+  pool.addEventListener('drop',e=>{e.preventDefault(); if(dragId!=null){ stNow()[dragId]=null; render(); }});
+  // editar dependencia
+  document.querySelectorAll('[data-edit]').forEach(b=>{
+    b.addEventListener('click',e=>{e.stopPropagation();openMove(+b.dataset.edit)});
+  });
+  // renombrar: doble clic activa edición temporalmente (no interfiere con el drag)
+  document.querySelectorAll('[data-label]').forEach(el=>{
+    el.addEventListener('dblclick',()=>{
+      el.setAttribute('contenteditable','true');
+      el.focus();
+      // seleccionar todo el texto
+      const r=document.createRange(); r.selectNodeContents(el);
+      const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+    el.addEventListener('blur',()=>{
+      const n=nodesNow().find(x=>x.id===el.dataset.label);
+      if(n) n.label=el.textContent.trim()||n.label;
+      el.removeAttribute('contenteditable');
+    });
+    el.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ev.preventDefault();el.blur();} });
+    // evitar que el drag arranque desde el título cuando está en edición
+    el.addEventListener('mousedown',ev=>{ if(el.getAttribute('contenteditable')==='true') ev.stopPropagation(); });
+  });
+  // plegar / desplegar
+  document.querySelectorAll('[data-fold]').forEach(f=>{
+    f.addEventListener('click',e=>{
+      e.stopPropagation();
+      const id=f.dataset.fold;
+      collapsed[mode].has(id)? collapsed[mode].delete(id) : collapsed[mode].add(id);
+      render();
+    });
+  });
+  // ----- arrastrar SECTORES para reasignar de quién dependen -----
+  document.querySelectorAll('[data-grip]').forEach(g=>{
+    g.addEventListener('dragstart',e=>{
+      dragSec=g.dataset.grip; dragId=null;
+      e.dataTransfer.effectAllowed='move';
+      try{ e.dataTransfer.setData('text/plain', dragSec); }catch(_){}
+      const banned=descendants(dragSec); banned.add(dragSec);
+      bannedSec=banned;
+      // marcar visualmente destinos válidos / inválidos en todo el árbol
+      document.querySelectorAll('[data-sectarget]').forEach(c=>{
+        if(banned.has(c.dataset.sectarget)) c.classList.add('sec-invalid');
+        else c.classList.add('sec-valid');
+      });
+      canvas.classList.add('dragging-sector');
+    });
+    g.addEventListener('dragend',()=>{
+      dragSec=null; bannedSec=null;
+      canvas.classList.remove('dragging-sector');
+      document.querySelectorAll('.sec-drop,.sec-valid,.sec-invalid')
+        .forEach(x=>x.classList.remove('sec-drop','sec-valid','sec-invalid'));
+    });
+  });
+  document.querySelectorAll('[data-sectarget]').forEach(card=>{
+    card.addEventListener('dragover',e=>{
+      if(dragSec==null) return;
+      const tid=card.dataset.sectarget;
+      if(bannedSec && bannedSec.has(tid)) return;
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect='move';
+      // resaltar solo la caja más interna bajo el cursor
+      document.querySelectorAll('.sec-drop').forEach(x=>{ if(x!==card) x.classList.remove('sec-drop'); });
+      card.classList.add('sec-drop');
+    });
+    card.addEventListener('dragleave',e=>{ if(!card.contains(e.relatedTarget)) card.classList.remove('sec-drop'); });
+    card.addEventListener('drop',e=>{
+      if(dragSec==null) return;
+      const tid=card.dataset.sectarget;
+      if(bannedSec && bannedSec.has(tid)){ return; }
+      e.preventDefault(); e.stopPropagation();
+      const node=nodesNow().find(n=>n.id===dragSec);
+      if(node && node.parent!==tid){ node.parent=tid; }
+      dragSec=null; bannedSec=null;
+      canvas.classList.remove('dragging-sector');
+      render();
+    });
+  });
+  // ----- eliminar persona (solo objetivo) -----
+  document.querySelectorAll('[data-del]').forEach(b=>{
+    b.addEventListener('click',e=>{
+      e.stopPropagation();
+      const id=+b.dataset.del;
+      const emp=EMP.find(x=>x.id===id);
+      if(emp && confirm('¿Eliminar a '+emp.nombre+' de la estructura objetivo?')){
+        delete stNow()[id];
+        const oi=ordNow().indexOf(id); if(oi>=0) ordNow().splice(oi,1);
+        delete sharedSvc[id];
+        deletedObj.add(id);
+        render();
+      }
+    });
+  });
+}
+
+/* ---------- modales (editar persona / agregar persona / agregar sector) ---------- */
+const modalBg=document.getElementById('modalBg');
+let modalEmp=null;
+let modalMode=null;   // 'move' | 'editPerson' | 'addPerson' | 'addSector'
+
+function sectorOptions(selId){
+  return nodesNow().filter(n=>n.kind!=='root')
+    .map(n=>`<option value="${n.id}" ${selId===n.id?'selected':''}>${esc(n.label)}</option>`).join('');
+}
+function empresaChecks(id){
+  const sel=new Set(sharedSvc[id]||[]);
+  return EMPRESAS.map(emp=>
+    `<label class="chk"><input type="checkbox" class="svcchk" value="${esc(emp)}" ${sel.has(emp)?'checked':''}> ${esc(emp)}</label>`
+  ).join('');
+}
+
+// Editar persona en modo objetivo: nombre, puesto, sector, servicios compartidos
+function openEditPerson(id){
+  modalMode='editPerson'; modalEmp=id;
+  const e=EMP.find(x=>x.id===id);
+  document.getElementById('modalTitle').textContent='Editar persona';
+  document.getElementById('modalBody').innerHTML=
+    `<label>Nombre</label><input id="fName" value="${esc(e.nombre)}">
+     <label>Puesto</label><input id="fRole" value="${esc(e.puesto||'')}">
+     <label>Sector / equipo</label>
+     <select id="fSector"><option value="">— Sin asignar —</option>${sectorOptions(stNow()[id])}</select>
+     <label>Marcar líder</label>
+     <select id="fLead"><option value="">Automático (según puesto)</option>
+       <option value="1" ${forcedLead.has(id)?'selected':''}>Sí, es líder</option></select>
+     <label>Presta servicio a otras empresas</label>
+     <div class="checks">${empresaChecks(id)}</div>`;
+  modalBg.classList.add('on');
+}
+
+// Cambiar solo dependencia (modo actual)
+function openMove(id){
+  if(mode==='objetivo'){ openEditPerson(id); return; }
+  modalMode='move'; modalEmp=id;
+  const e=EMP.find(x=>x.id===id);
+  document.getElementById('modalTitle').textContent='Dependencia de '+e.nombre;
+  document.getElementById('modalBody').innerHTML=
+    `<label>Sector / equipo</label>
+     <select id="fSector"><option value="">— Sin asignar —</option>${sectorOptions(stNow()[id])}</select>`;
+  modalBg.classList.add('on');
+}
+
+function openAddPerson(){
+  modalMode='addPerson';
+  document.getElementById('modalTitle').textContent='Agregar persona';
+  document.getElementById('modalBody').innerHTML=
+    `<label>Nombre (Apellido, Nombre)</label><input id="fName" placeholder="Ej: PEREZ, JUAN">
+     <label>Puesto</label><input id="fRole" placeholder="Ej: DATA ANALYST">
+     <label>Sector / equipo</label>
+     <select id="fSector"><option value="">— Sin asignar —</option>${sectorOptions(null)}</select>
+     <label>Es líder</label>
+     <select id="fLead"><option value="">No</option><option value="1">Sí</option></select>
+     <label>Presta servicio a otras empresas</label>
+     <div class="checks">${EMPRESAS.map(emp=>`<label class="chk"><input type="checkbox" class="svcchk" value="${esc(emp)}"> ${esc(emp)}</label>`).join('')}</div>`;
+  modalBg.classList.add('on');
+}
+
+function openAddSector(){
+  modalMode='addSector';
+  document.getElementById('modalTitle').textContent='Nuevo sector';
+  document.getElementById('modalBody').innerHTML=
+    `<label>Nombre del sector</label><input id="fName" placeholder="Ej: Data Analytics">
+     <label>Depende de</label>
+     <select id="fParent">${nodesNow().map(n=>`<option value="${n.id}">${esc(n.label)}</option>`).join('')}</select>`;
+  modalBg.classList.add('on');
+}
+
+function closeModal(){ modalBg.classList.remove('on'); modalMode=null; }
+document.getElementById('modalCancel').onclick=closeModal;
+modalBg.addEventListener('click',e=>{if(e.target===modalBg)closeModal()});
+
+document.getElementById('modalOk').onclick=()=>{
+  if(modalMode==='move'){
+    stNow()[modalEmp]= document.getElementById('fSector').value||null;
+  }
+  else if(modalMode==='editPerson'){
+    const e=EMP.find(x=>x.id===modalEmp);
+    e.nombre=(document.getElementById('fName').value||e.nombre).trim();
+    e.puesto=document.getElementById('fRole').value.trim();
+    stNow()[modalEmp]=document.getElementById('fSector').value||null;
+    setLead(modalEmp, document.getElementById('fLead').value==='1');
+    setShared(modalEmp);
+  }
+  else if(modalMode==='addPerson'){
+    const nm=(document.getElementById('fName').value||'').trim();
+    if(!nm){ closeModal(); return; }
+    const id=nextEmpId++;
+    EMP.push({id, nombre:nm, puesto:document.getElementById('fRole').value.trim(),
+              jer:'', funcion:'', area:'', gerencia:'', manager:'', target:''});
+    stNow()[id]=document.getElementById('fSector').value||null;
+    ordNow().push(id);
+    setLead(id, document.getElementById('fLead').value==='1');
+    setShared(id);
+  }
+  else if(modalMode==='addSector'){
+    const nm=(document.getElementById('fName').value||'').trim();
+    if(nm){ nodesNow().push({id:'SEC_'+Date.now(), label:nm,
+              parent:document.getElementById('fParent').value, kind:'sec'}); }
+  }
+  closeModal(); render();
+};
+
+// helpers de líder forzado y servicios compartidos
+function setLead(id, on){ if(on) forcedLead.add(id); else forcedLead.delete(id); }
+function setShared(id){
+  const sel=[...document.querySelectorAll('.svcchk:checked')].map(c=>c.value);
+  if(sel.length) sharedSvc[id]=sel; else delete sharedSvc[id];
+}
+
+document.getElementById('addPersonBtn').onclick=()=>{
+  if(mode!=='objetivo'){ alert('Agregar y eliminar personas está disponible en la Estructura objetivo. Cambiá de modo arriba.'); return; }
+  openAddPerson();
+};
+document.getElementById('addSecBtn').onclick=openAddSector;
+
+/* ---------- toolbar ---------- */
+document.getElementById('modeSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  document.querySelectorAll('#modeSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); loadMode(b.dataset.mode);
+  document.getElementById('addPersonBtn').style.opacity = (b.dataset.mode==='objetivo')?'1':'.45';
+});
+document.getElementById('poolSearch').addEventListener('input',render);
+document.getElementById('resetBtn').onclick=()=>{
+  if(!confirm('¿Restablecer este modo a la estructura original?'))return;
+  sectorsMode[mode]=cloneNodes(mode);
+  state[mode]=buildStateForMode(mode);
+  order[mode]=buildOrderForMode(mode);
+  collapsed[mode].clear();
+  if(mode==='objetivo'){
+    // quitar personas agregadas a mano (id > 90) y restaurar eliminadas
+    for(let i=EMP.length-1;i>=0;i--){ if(EMP[i].id>90){ EMP.splice(i,1); } }
+    deletedObj.clear(); forcedLead.clear(); sharedSvc={};
+    nextEmpId=91;
+  }
+  collapseBtn.textContent='Plegar divisiones';
+  applyZoom(100);
+  render();
+};
+document.getElementById('pngBtn').onclick=()=>{
+  const node=canvas.querySelector('ul.t');
+  html2canvas(node,{backgroundColor:'#0d1117',scale:2}).then(tree=>{
+    // componer: árbol arriba + franja de leyenda abajo
+    const pad=40, legendH=170, titleH=70;
+    const out=document.createElement('canvas');
+    out.width=Math.max(tree.width, 1100);
+    out.height=titleH + tree.height + legendH;
+    const g=out.getContext('2d');
+    // fondo
+    g.fillStyle='#0d1117'; g.fillRect(0,0,out.width,out.height);
+    // título
+    g.fillStyle='#e6edf3'; g.font='bold 30px Arial';
+    g.fillText('Organigrama — DA Valores', 30, 44);
+    g.fillStyle='#8b97a7'; g.font='15px Arial';
+    const modoTxt = mode==='objetivo'?'Estructura objetivo (divisiones)':'Estructura actual';
+    const fecha=new Date().toLocaleDateString('es-AR');
+    g.fillText(modoTxt+'  ·  '+fecha, 30, 62);
+    // árbol centrado
+    const tx=Math.max(0,(out.width-tree.width)/2);
+    g.drawImage(tree, tx, titleH);
+    // leyenda
+    const ly=titleH+tree.height+24;
+    drawLegend(g, 30, ly, out.width-60);
+    const a=document.createElement('a');
+    a.download='organigrama_'+mode+'.png';
+    a.href=out.toDataURL('image/png'); a.click();
+  });
+};
+
+// dibuja la referencia de colores en el contexto 2d dado
+function drawLegend(g, x, y, w){
+  g.strokeStyle='#2a323d'; g.lineWidth=1;
+  g.fillStyle='#161b22';
+  roundRect(g, x, y, w, 104, 10); g.fill(); g.stroke();
+  g.fillStyle='#8b97a7'; g.font='bold 12px Arial';
+  g.fillText('REFERENCIA', x+18, y+24);
+  const items=[
+    {c:'#3b82f6', t:'Líder del sector (Manager, Director, Head, Coordinator, Gerente)'},
+    {c:'#d4914b', t:'Presta servicio a más de una empresa del grupo (etiqueta ↔)'},
+    {c:'#1b5e8c', t:'División / nodo jerárquico'},
+    {c:'#222c38', t:'Integrante del equipo'},
+  ];
+  let iy=y+44;
+  g.font='14px Arial';
+  items.forEach(it=>{
+    g.fillStyle=it.c; roundRect(g, x+18, iy-11, 16, 16, 4); g.fill();
+    g.strokeStyle=it.c==='#222c38'?'#3a4757':it.c; g.stroke();
+    g.fillStyle='#cfd8e3'; g.fillText(it.t, x+44, iy+2);
+    iy+=24;
+  });
+}
+function roundRect(g,x,y,w,h,r){
+  g.beginPath();
+  g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+}
+
+/* ---------- zoom ---------- */
+const zoomInput=document.getElementById('zoom');
+function applyZoom(v){
+  v=Math.max(40,Math.min(150,v));
+  zoomInput.value=v;
+  const wrap=canvas.querySelector('.treewrap');
+  // 'zoom' reflуye el layout, así que el área scrolleable se ajusta y se puede
+  // desplazar a derecha/abajo aun al acercar. transform:scale no hace esto.
+  if(wrap){ wrap.style.zoom=(v/100); wrap.style.transform='none'; }
+}
+zoomInput.addEventListener('input',e=>applyZoom(+e.target.value));
+document.getElementById('zoomIn').onclick=()=>applyZoom(+zoomInput.value+10);
+document.getElementById('zoomOut').onclick=()=>applyZoom(+zoomInput.value-10);
+function fitZoom(){
+  const wrap=canvas.querySelector('.treewrap'); if(!wrap)return;
+  wrap.style.zoom=1; wrap.style.transform='none';
+  const avail=canvas.clientWidth-60, need=wrap.querySelector('ul.t').scrollWidth;
+  const pct=need>avail? Math.max(40,Math.floor(avail/need*100)) : 100;
+  applyZoom(pct);
+  canvas.scrollLeft=0; canvas.scrollTop=0;
+}
+document.getElementById('zoomFit').onclick=fitZoom;
+
+/* ---------- plegar / desplegar todo ---------- */
+const collapseBtn=document.getElementById('collapseAll');
+collapseBtn.onclick=()=>{
+  const foldable=nodesNow().filter(n=>childrenOf(n.id).length>0 && n.id!=='ROOT').map(n=>n.id);
+  const allFolded=foldable.every(id=>collapsed[mode].has(id));
+  if(allFolded){ collapsed[mode].clear(); collapseBtn.textContent='Plegar divisiones'; }
+  else { foldable.forEach(id=>collapsed[mode].add(id)); collapseBtn.textContent='Desplegar todo'; }
+  render();
+};
+
+/* keep zoom after re-render */
+const _render=render;
+render=function(){ _render(); applyZoom(+zoomInput.value); };
+
+/* ---------- pan: arrastrar el lienzo vacío para desplazar la vista ---------- */
+(function(){
+  let panning=false, sx=0, sy=0, sl=0, st=0, moved=false;
+  // solo arranca el pan si el click NO cae sobre algo interactivo
+  function isBlank(t){
+    return !t.closest('.sector') && !t.closest('.chip') && !t.closest('.fold')
+        && !t.closest('[data-edit]') && !t.closest('[contenteditable]');
+  }
+  canvas.addEventListener('mousedown',e=>{
+    if(e.button!==0 || !isBlank(e.target)) return;
+    panning=true; moved=false;
+    sx=e.clientX; sy=e.clientY; sl=canvas.scrollLeft; st=canvas.scrollTop;
+    canvas.classList.add('panning');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!panning) return;
+    const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.abs(dx)+Math.abs(dy)>3) moved=true;
+    canvas.scrollLeft=sl-dx; canvas.scrollTop=st-dy;
+  });
+  window.addEventListener('mouseup',()=>{
+    if(!panning) return;
+    panning=false; canvas.classList.remove('panning');
+  });
+})();
+
+/* ---------- persistencia (autosave en el navegador + exportar/importar) ---------- */
+const SKEY='organigrama_dav_v1';
+
+function snapshot(){
+  return {
+    v:1,
+    EMP, sharedSvc, nextEmpId,
+    forcedLead:[...forcedLead],
+    deletedObj:[...deletedObj],
+    state, order, sectorsMode,
+    collapsed:{actual:[...collapsed.actual], objetivo:[...collapsed.objetivo]}
+  };
+}
+function applySnapshot(s){
+  try{
+    if(!s||s.v!==1) return false;
+    // EMP es const (array): vaciar y rellenar para conservar la referencia
+    EMP.length=0; s.EMP.forEach(e=>EMP.push(e));
+    sharedSvc=s.sharedSvc||{};
+    nextEmpId=s.nextEmpId||(Math.max(...EMP.map(e=>e.id))+1);
+    forcedLead.clear(); (s.forcedLead||[]).forEach(x=>forcedLead.add(x));
+    deletedObj.clear(); (s.deletedObj||[]).forEach(x=>deletedObj.add(x));
+    state=s.state||state;
+    Object.assign(order, s.order||{});
+    Object.assign(sectorsMode, s.sectorsMode||{});
+    collapsed.actual=new Set(s.collapsed?.actual||[]);
+    collapsed.objetivo=new Set(s.collapsed?.objetivo||[]);
+    return true;
+  }catch(err){ console.warn('No se pudo aplicar el estado guardado',err); return false; }
+}
+
+let saveTimer=null;
+function saveState(){
+  try{
+    localStorage.setItem(SKEY, JSON.stringify(snapshot()));
+    const el=document.getElementById('sbSaved');
+    if(el){ el.style.color='var(--good)'; el.textContent='●  Guardado'; }
+  }catch(err){
+    const el=document.getElementById('sbSaved');
+    if(el){ el.style.color='var(--warn)'; el.textContent='●  Sin guardar'; }
+  }
+}
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveState, 400); }
+
+// engancha el guardado a cada re-render (toda edición termina en render())
+const __renderWithSave=render;
+render=function(){ __renderWithSave(); scheduleSave(); };
+
+// exportar a archivo .json descargable
+document.getElementById('exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.download='organigrama_dav_'+new Date().toISOString().slice(0,10)+'.json';
+  a.href=URL.createObjectURL(blob); a.click();
+  URL.revokeObjectURL(a.href);
+};
+// importar desde archivo
+document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
+document.getElementById('importFile').onchange=ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      if(applySnapshot(JSON.parse(r.result))){
+        loadMode(mode); saveState();
+      } else alert('El archivo no tiene un formato válido.');
+    }catch(err){ alert('No se pudo leer el archivo.'); }
+  };
+  r.readAsText(f);
+  ev.target.value='';
+};
+
+/* ---------- init ---------- */
+// intentar restaurar lo guardado; si no hay, arrancar de cero
+let __restored=false;
+try{
+  const raw=localStorage.getItem(SKEY);
+  if(raw) __restored=applySnapshot(JSON.parse(raw));
+}catch(err){}
+loadMode('actual');
+document.getElementById('addPersonBtn').style.opacity = (mode==='objetivo')?'1':'.45';
+</script>
+</body>
+</html>
